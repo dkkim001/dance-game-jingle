@@ -6,6 +6,8 @@ import { pose, blend, NAME, SUB, COL, direction, judge } from './moves.js';
 const W = 720, H = 1280;
 const Q = new URLSearchParams(location.search);
 const DEMO_Q = Q.has('demo'), SONG_KEY = Q.get('song') || '2_jingle';
+const KEYS = ['1_birth', '2_jingle', '3_angels', '4_glory', '5_finale'];
+let songIdx = Math.max(0, KEYS.indexOf(SONG_KEY)), loadingSong = false;
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 const WIN = 0.32; // 판정 창(초): 박자 앞뒤
@@ -27,7 +29,7 @@ addEventListener('resize', fit); fit();
 
 // ---------- 곡
 async function loadSong() {
-  song = await (await fetch(`data/${SONG_KEY}.json`)).json(); G = song.grid; audio.src = song.audio; audio.preload = 'auto';
+  loadingSong = true; const s = await (await fetch(`data/${KEYS[songIdx]}.json`)).json(); song = s; loadingSong = false; G = song.grid; audio.src = song.audio; audio.preload = 'auto';
 }
 function bp(t) { // 시간 → 박 번호(연속)
   if (t <= G[0]) return 0; for (let i = 1; i < G.length; i++) if (t < G[i]) return i - 1 + (t - G[i - 1]) / (G[i] - G[i - 1]);
@@ -120,6 +122,7 @@ function drawFx(fx, x, y, s) {
 }
 
 // ---------- 플레이 화면
+const GUIDES = [[112, 880, .66, 'rab'], [608, 880, .66, 'ham3']]; // 내 캐릭터 양쪽 대각선 뒤, 잘 보이는 가이드
 const BACK = [[130, 560, .40, 'ham', 'santa'], [250, 560, .40, 'rab'], [370, 560, .40, 'ham3'], [490, 560, .40, 'rab2', 'santa'], [610, 560, .40, 'ham2']];
 let pops = [];   // 판정 글자
 let score = 0, combo = 0, maxCombo = 0, counts = { great: 0, good: 0, miss: 0, none: 0 }, hitIdx = 0;
@@ -199,6 +202,7 @@ function play(now) {
   const { g, p, P } = refState(t);
   c.drawImage(bg, 0, 0); lights(bp(t) / 2);
   for (const [x, y, s, kd, hd] of BACK) { shadow(c, x, y, s, .3); char(c, kd, x, y, s, t, { ...P, head: hd }); drawFx(P.fx, x, y, s); }
+  for (const [x, y, s, kd] of GUIDES) { shadow(c, x, y, s, .32); char(c, kd, x, y, s, t, { ...P, head: 'santa' }); drawFx(P.fx, x, y, s); }
   drawMe(t); drawPops(t); topBand(t, g, p); drawCamMini(); bottomBand(t);
   if (!me && !demo) { panel(110, 420, 500, 70, 35, 'rgba(13,20,48,.85)'); text('몸이 안 보여요! 조금 뒤로', 360, 468, 32, '#ff8f8f'); }
   if (audio.ended || t >= song.dur - .05) { state = 'result'; }
@@ -210,7 +214,9 @@ function titleScreen() {
   for (const [x, y, s, kd, hd] of BACK) { shadow(c, x, y, s); char(c, kd, x, y, s, performance.now() / 1000, { ...pose('wave', performance.now() / 700), head: hd }); }
   panel(40, 640, 640, 560, 36, 'rgba(13,20,48,.92)');
   text('율동 따라하기', 360, 730, 70, '#ffd45a', 'center', 'HAN');
-  text(`${song.num}번 곡  ${song.title}`, 360, 790, fitSize(`${song.num}번 곡  ${song.title}`, 38, 'GO', 600), '#fff');
+  const st = `${song.num}번  ${song.title}`; text(st, 360, 792, fitSize(st, 38, 'GO', 420), '#fff');
+  const pick = d => () => { if (loadingSong) return; songIdx = (songIdx + d + KEYS.length) % KEYS.length; loadSong(); };
+  button('◀', 56, 748, 84, 64, '#c9d3f0', pick(-1)); button('▶', 580, 748, 84, 64, '#c9d3f0', pick(1));
   text('폰을 세워 두고 1.5~2m 뒤에 서세요', 360, 850, 28, '#c9d3f0'); text('카메라 영상은 폰 밖으로 보내지 않아요', 360, 890, 24, '#8f9bbd');
   button('카메라로 시작', 120, 930, 480, 96, '#ffd45a', () => begin(false));
   button('체험 모드(카메라 없이)', 120, 1050, 480, 96, '#7fd6ff', () => begin(true));
