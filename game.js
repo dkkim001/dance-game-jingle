@@ -11,6 +11,11 @@ let songIdx = Math.max(0, KEYS.indexOf(SONG_KEY)), loadingSong = false;
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 const WIN = 0.32; // 판정 창(초): 박자 앞뒤
+// 속도: 음악을 느리게 틀면 캐릭터·판정도 노래 시간 기준이라 함께 느려진다(음높이는 유지).
+const SPEEDS = [[0.6, '아주 천천히'], [0.75, '천천히'], [0.9, '조금 천천히'], [1, '원래 속도']];
+let speedIdx = (() => { const q = parseFloat(Q.get('speed')); if (q) { const i = SPEEDS.findIndex(s => s[0] === q); if (i >= 0) return i; }
+  const v = +(localStorage.getItem('danceSpeed') ?? 1); return v >= 0 && v < SPEEDS.length ? v : 1; })();
+function applySpeed() { const r = SPEEDS[speedIdx][0]; audio.defaultPlaybackRate = r; audio.playbackRate = r; audio.preservesPitch = true; audio.webkitPreservesPitch = true; }
 
 const cv = document.getElementById('c'), c = cv.getContext('2d');
 const video = document.getElementById('v');
@@ -29,7 +34,7 @@ addEventListener('resize', fit); fit();
 
 // ---------- 곡
 async function loadSong() {
-  loadingSong = true; const s = await (await fetch(`data/${KEYS[songIdx]}.json`)).json(); song = s; loadingSong = false; G = song.grid; audio.src = song.audio; audio.preload = 'auto';
+  loadingSong = true; const s = await (await fetch(`data/${KEYS[songIdx]}.json`)).json(); song = s; loadingSong = false; G = song.grid; audio.src = song.audio; audio.preload = 'auto'; applySpeed();
 }
 function bp(t) { // 시간 → 박 번호(연속)
   if (t <= G[0]) return 0; for (let i = 1; i < G.length; i++) if (t < G[i]) return i - 1 + (t - G[i - 1]) / (G[i] - G[i - 1]);
@@ -212,15 +217,18 @@ function play(now) {
 function titleScreen() {
   c.drawImage(bg, 0, 0); lights(performance.now() / 500);
   for (const [x, y, s, kd, hd] of BACK) { shadow(c, x, y, s); char(c, kd, x, y, s, performance.now() / 1000, { ...pose('wave', performance.now() / 700), head: hd }); }
-  panel(40, 640, 640, 560, 36, 'rgba(13,20,48,.92)');
-  text('율동 따라하기', 360, 730, 70, '#ffd45a', 'center', 'HAN');
-  const st = `${song.num}번  ${song.title}`; text(st, 360, 792, fitSize(st, 38, 'GO', 420), '#fff');
+  panel(40, 590, 640, 660, 36, 'rgba(13,20,48,.92)');
+  text('율동 따라하기', 360, 680, 70, '#ffd45a', 'center', 'HAN');
+  const st = `${song.num}번  ${song.title}`; text(st, 360, 744, fitSize(st, 38, 'GO', 420), '#fff');
   const pick = d => () => { if (loadingSong) return; songIdx = (songIdx + d + KEYS.length) % KEYS.length; loadSong(); };
-  button('◀', 56, 748, 84, 64, '#c9d3f0', pick(-1)); button('▶', 580, 748, 84, 64, '#c9d3f0', pick(1));
-  text('폰을 세워 두고 1.5~2m 뒤에 서세요', 360, 850, 28, '#c9d3f0'); text('카메라 영상은 폰 밖으로 보내지 않아요', 360, 890, 24, '#8f9bbd');
-  button('카메라로 시작', 120, 930, 480, 96, '#ffd45a', () => begin(false));
-  button('체험 모드(카메라 없이)', 120, 1050, 480, 96, '#7fd6ff', () => begin(true));
-  if (msg) text(msg, 360, 1170, 26, '#ff8f8f');
+  button('◀', 56, 700, 84, 64, '#c9d3f0', pick(-1)); button('▶', 580, 700, 84, 64, '#c9d3f0', pick(1));
+  const [sr, sn] = SPEEDS[speedIdx], sl = `속도: ${sn} (${sr}배)`; text(sl, 360, 828, fitSize(sl, 34, 'GO', 420), '#7fd6ff');
+  const spd = d => () => { speedIdx = Math.max(0, Math.min(SPEEDS.length - 1, speedIdx + d)); localStorage.setItem('danceSpeed', speedIdx); applySpeed(); };
+  button('－', 56, 786, 84, 64, '#7fd6ff', spd(-1)); button('＋', 580, 786, 84, 64, '#7fd6ff', spd(1));
+  text('폰을 세워 두고 1.5~2m 뒤에 서세요', 360, 894, 28, '#c9d3f0'); text('카메라 영상은 폰 밖으로 보내지 않아요', 360, 932, 24, '#8f9bbd');
+  button('카메라로 시작', 120, 960, 480, 96, '#ffd45a', () => begin(false));
+  button('체험 모드(카메라 없이)', 120, 1076, 480, 96, '#7fd6ff', () => begin(true));
+  if (msg) text(msg, 360, 1214, 26, '#ff8f8f');
 }
 async function begin(isDemo) {
   demo = isDemo; resetGame(); me = null;
@@ -257,7 +265,7 @@ function countScreen(now) {
   const u = (now - countStart) / 1000;
   c.drawImage(bg, 0, 0); lights(u * 2); drawMe(0); topBand(0, song.segs[0], 0); bottomBand(0); drawCamMini();
   const n = 3 - Math.floor(u); text(n > 0 ? String(n) : '시작!', 360, 520, 160, '#ffd45a', 'center', 'HAN');
-  if (u >= 3) { state = 'play'; audio.currentTime = 0; audio.play(); }
+  if (u >= 3) { state = 'play'; audio.currentTime = 0; applySpeed(); audio.play(); }
 }
 function resultScreen() {
   c.drawImage(bg, 0, 0); panel(40, 200, 640, 900, 36, 'rgba(13,20,48,.94)');
@@ -267,6 +275,7 @@ function resultScreen() {
   text(`점수 ${score}`, 360, 540, 64, '#fff', 'center', 'HAN');
   text(`좋아요 ${counts.great}   굿 ${counts.good}   아쉬워요 ${counts.miss + counts.none}`, 360, 620, 32, '#c9d3f0');
   text(`최고 콤보 ${maxCombo}`, 360, 680, 32, '#7fd6ff');
+  text(`속도: ${SPEEDS[speedIdx][1]} (${SPEEDS[speedIdx][0]}배)`, 360, 730, 26, '#8f9bbd');
   char(c, 'ham', 360, 960, .7, performance.now() / 1000, { ...pose('end', performance.now() / 1000), head: 'santa' });
   button('다시 하기', 120, 1000, 480, 84, '#ffd45a', () => { audio.pause(); begin(demo); });
 }
