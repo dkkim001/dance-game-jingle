@@ -64,11 +64,11 @@ function readPose(now) {
   if (!lm) { me = null; return; }
   const vw = video.videoWidth, vh = video.videoHeight, P = i => [(1 - lm[i].x) * vw, lm[i].y * vh], vis = i => (lm[i].visibility ?? 1);
   if (vis(11) < .5 || vis(12) < .5) { me = null; return; }
-  const sl = P(12), sr = P(11), w = Math.hypot(sr[0] - sl[0], sr[1] - sl[1]); // 거울: 내 오른쪽 어깨가 화면 왼쪽
+  const sl = P(11), sr = P(12), w = Math.hypot(sr[0] - sl[0], sr[1] - sl[1]); // 거울 화면: 내 왼쪽 어깨(11)가 화면 왼쪽
   if (w < 8) { me = null; return; }
   const S = [(sl[0] + sr[0]) / 2, (sl[1] + sr[1]) / 2], k = 120 / w;
   const toC = p => [Math.max(-260, Math.min(260, (p[0] - S[0]) * k)), Math.max(-440, Math.min(60, (p[1] - S[1]) * k - 138))];
-  const L = vis(16) > .3 ? toC(P(16)) : (me ? me.L : [-92, -70]), R = vis(15) > .3 ? toC(P(15)) : (me ? me.R : [92, -70]);
+  const L = vis(15) > .3 ? toC(P(15)) : (me ? me.L : [-92, -70]), R = vis(16) > .3 ? toC(P(16)) : (me ? me.R : [92, -70]);
   const lean = Math.max(-.4, Math.min(.4, Math.atan2(sr[1] - sl[1], sr[0] - sl[0])));
   const nose = (P(0)[0] - S[0]) * k / 120;
   const sway = lean + nose * .35;
