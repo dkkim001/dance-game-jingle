@@ -1,7 +1,7 @@
 // 율동 따라하기 게임: 폰 전면 카메라 자세 인식 → 가운데 내 캐릭터가 따라 움직이고 박자마다 판정.
 // 카메라 영상은 기기 안에서만 처리하고 어디로도 보내지 않는다.
 import { char, shadow, ell, fs, rr, lerp, INK } from './chars.js';
-import { pose, blend, NAME, SUB, COL, direction, judge } from './moves.js';
+import { pose, blend, NAME, SUB, COL, direction, judge, trackPose } from './moves.js';
 
 const W = 720, H = 1280;
 const Q = new URLSearchParams(location.search);
@@ -82,6 +82,7 @@ function bp(t) { // 시간 → 박 번호(연속)
 function segAt(t) { let j = 0; song.segs.forEach((g, i) => { if (t >= g.t0 - 1e-6) j = i; }); return j; }
 function refState(t) {
   const j = segAt(t), g = song.segs[j], p = Math.max(0, (bp(t) - g.i0) / g.per);
+  if (song.track && g.mv === 'follow') return { g, p, P: trackPose(song.track, t) }; // 유치부: 영상 속 선생님 자세 그대로
   let P = pose(g.mv, g.mv === 'end' ? t - g.t0 : p);
   if (j > 0 && t < g.t0 + .24) { const q = song.segs[j - 1]; P = blend(pose(q.mv, (bp(g.t0) - q.i0) / q.per), P, smooth((t - g.t0) / .24)); }
   return { g, p, P };
@@ -173,7 +174,7 @@ let score = 0, combo = 0, maxCombo = 0, counts = { great: 0, good: 0, miss: 0, n
 function resetGame() { score = 0; combo = 0; maxCombo = 0; counts = { great: 0, good: 0, miss: 0, none: 0 }; hitIdx = 0; pops = []; frames = []; }
 function doJudging(t) {
   while (hitIdx < song.hits.length && t > song.hits[hitIdx].t + WIN) {
-    const h = song.hits[hitIdx++], fr = frames.filter(f => Math.abs(f.t - h.t) <= WIN), s = judge(h.mv, h.k, fr);
+    const h = song.hits[hitIdx++], fr = frames.filter(f => Math.abs(f.t - h.t) <= WIN), s = judge(h.mv, h.k, fr, song.track);
     let kind;
     if (s === null) { kind = 'none'; combo = 0; }
     else if (s >= .7) { kind = 'great'; combo++; score += 100 + Math.min(combo, 20) * 5; }

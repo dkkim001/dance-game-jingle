@@ -1,9 +1,9 @@
 // 동작 정의(dance-guide/guide.py의 pose()와 같음)와 판정 규칙.
 // 좌표는 캐릭터 단위: 어깨 너비 120, 어깨 높이 y=-138, 위가 음수. lh/L = 화면 왼쪽 손.
 import { lerp } from './chars.js';
-export const NAME = { clap: '박수', wave: '좌우 흔들기', heart: '가슴 하트', point: '손 뻗기', twinkle: '반짝반짝', hooray: '두 팔 활짝', sled: '썰매 달리기', end: '마무리' };
-export const SUB = { clap: '가슴 앞에서 짝!', wave: '몸을 좌우로 살랑', heart: '가슴 앞에 하트', point: '한 손씩 비스듬히', twinkle: '어깨 옆에서 반짝반짝', hooray: '가슴에서 옆으로 활짝', sled: '고삐 잡고 콩콩', end: '참 잘했어요!' };
-export const COL = { clap: '#ffd45a', wave: '#7fd6ff', heart: '#ff8fb5', point: '#a6f08f', twinkle: '#fff27a', hooray: '#ffb15a', sled: '#ff9a72', end: '#ffd45a' };
+export const NAME = { clap: '박수', wave: '좌우 흔들기', heart: '가슴 하트', point: '손 뻗기', twinkle: '반짝반짝', hooray: '두 팔 활짝', sled: '썰매 달리기', follow: '선생님 따라하기', end: '마무리' };
+export const SUB = { clap: '가슴 앞에서 짝!', wave: '몸을 좌우로 살랑', heart: '가슴 앞에 하트', point: '한 손씩 비스듬히', twinkle: '어깨 옆에서 반짝반짝', hooray: '가슴에서 옆으로 활짝', sled: '고삐 잡고 콩콩', follow: '영상 속 선생님과 똑같이!', end: '참 잘했어요!' };
+export const COL = { clap: '#ffd45a', wave: '#7fd6ff', heart: '#ff8fb5', point: '#a6f08f', twinkle: '#fff27a', hooray: '#ffb15a', sled: '#ff9a72', follow: '#7fd6ff', end: '#ffd45a' };
 export function direction(mv, k) {
   if (mv === 'wave') return k % 2 === 0 ? '← 왼쪽' : '오른쪽 →';
   if (mv === 'point') return k % 2 === 0 ? '← 왼손' : '오른손 →';
@@ -69,8 +69,25 @@ export function frameScore(mv, k, f) {
     default: return 0;
   }
 }
-export function judge(mv, k, frames) {
+// ---- 선생님 따라하기(유치부): 영상에서 뽑은 선생님 자세 track {fps, L:[x,y,...], R:[...], lean:[...]}
+export function trackAt(tr, t) {
+  const n = tr.lean.length, u = Math.max(0, Math.min(n - 1, t * tr.fps)), i = Math.min(n - 2, Math.floor(u)), a = u - i;
+  const g = (A, j) => lerp(A[2 * i + j], A[2 * i + 2 + j], a);
+  return { L: [g(tr.L, 0), g(tr.L, 1)], R: [g(tr.R, 0), g(tr.R, 1)], lean: lerp(tr.lean[i], tr.lean[i + 1], a) };
+}
+export function trackPose(tr, t) {
+  const q = trackAt(tr, t);
+  return { lh: q.L, rh: q.R, lean: q.lean, tilt: q.lean * .5, sq: 0, lf: 0, rf: 0, bend: 16, eyes: '^', mouth: 'D', armfront: Math.max(q.L[1], q.R[1]) > -170 ? 1 : 0, fx: [] };
+}
+const LAGS = [0, .12, .24, .36]; // 아이들은 선생님보다 조금 늦게 움직인다
+function followScore(tr, f) {
+  let best = 0;
+  for (const lag of LAGS) { const q = trackAt(tr, f.t - lag), d = (dist(f.L, q.L) + dist(f.R, q.R)) / 2; best = Math.max(best, clamp((100 - d) / 50)); }
+  return best;
+}
+export function judge(mv, k, frames, tr) {
   if (!frames.length) return null;
+  if (mv === 'follow') { let b = 0; for (const f of frames) b = Math.max(b, followScore(tr, f)); return b; }
   let best = 0; for (const f of frames) best = Math.max(best, frameScore(mv, k, f));
   if (mv === 'sled') { // 콩콩: 손이 위아래로 움직였는지
     const ys = frames.map(f => (f.L[1] + f.R[1]) / 2); best *= clamp((Math.max(...ys) - Math.min(...ys)) / 26, .3, 1);
